@@ -1,6 +1,6 @@
 # 전표 스캔 박스
 
-농장 사무실에 두고 쓰는 전표 스캔 상자입니다. 전표를 4장까지 꽂고 버튼을 누르면 한 장씩 내려와 촬영되고, 끝난 전표는 상자 안에 보관됩니다. 찍은 사진은 농장 관리 시스템 [green-house](https://github.com/sjw-space/green-house)의 전표 등록에 쓸 예정입니다.
+농장 사무실에 두고 쓰는 전표 스캔 상자입니다. 전표를 4장까지 꽂고 버튼을 누르면 한 장씩 내려와 촬영되고, 끝난 전표는 상자 안에 보관됩니다. 찍은 사진은 Wi-Fi로 농장 관리 시스템 [green-house](https://github.com/sjw-space/green-house)에 보내고, 내용은 green-house가 읽습니다.
 
 ![전표 스캔 박스 목업](mockup/1-overview.png)
 
@@ -11,8 +11,8 @@
 | USB로 사진 한 장 찍기, PC 화면으로 미리보기 | 동작함 |
 | 상자 구조, 3D 목업, 폼보드 도안, 배선도 | 완성. 실물은 아직 만들지 않음 |
 | 모터 시험 프로그램 | 컴파일과 모의 시험만 통과. 실제 모터로는 시험 전 |
-| 촬영과 모터를 합친 자동 동작, 사진 3장 이어 붙이기 | 시작 전 |
-| green-house로 사진 보내기 | 시작 전. 정할 것이 있음 |
+| 촬영과 모터를 합친 자동 동작 | 시작 전 |
+| Wi-Fi로 green-house에 사진 보내기 | 방식을 정함. 만들기 전 |
 
 이어서 할 일은 [진행 상황](docs/status.md)에 있습니다.
 
@@ -22,7 +22,7 @@
 |---|---|
 | 상자가 움직이는 방법, 치수, 그렇게 정한 이유 | [구조](docs/design.md) |
 | 부품, 핀 번호, 배선 | [부품과 배선](docs/hardware.md) |
-| green-house와 이을 때 지킬 것과 정할 것 | [green-house 연동](docs/integration.md) |
+| 사진을 green-house로 보내는 방법 | [green-house 연동](docs/integration.md) |
 | 한 일과 다음 할 일 | [진행 상황](docs/status.md) |
 | 브랜치, 커밋, 올리면 안 되는 것 | [AGENTS.md](AGENTS.md) |
 
