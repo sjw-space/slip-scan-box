@@ -1,0 +1,109 @@
+﻿<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>S3 · USB 카메라</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1140px;padding:4vw;background:#101415;color:#eff5f5;font:15px/1.6 "Malgun Gothic",sans-serif}
+header,footer{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}h1{font-size:23px;letter-spacing:-1px}b,#link{color:#76e4c3}main{display:grid;grid-template-columns:1fr 294px;gap:22px;margin:18px 0}
+article,aside{background:#192022;border:1px solid #303a3e;border-radius:18px;overflow:hidden}article{position:relative;min-height:310px;display:grid;place-items:center;background:radial-gradient(#263336 1px,transparent 1px) 0 0/20px 20px #12191b}
+article img{position:absolute;width:100%;height:100%;object-fit:contain;cursor:zoom-in}article div{text-align:center;color:#94a4a8}svg{display:block;margin:0 auto 18px;color:#7adfc3}
+aside{padding:22px}small,footer,label{color:#a0b0b4}h2{margin:0 0 18px;font-size:24px}
+button,a{display:block;width:100%;border:0;border-radius:10px;padding:13px;font:inherit;font-weight:bold;background:#78e3c2;color:#0b211d;cursor:pointer;text-align:center;text-decoration:none}
+button:disabled{opacity:.45;cursor:default}a{background:#303c40;color:white;margin-top:10px} [hidden]{display:none}
+label{display:flex;justify-content:space-between;padding:11px 0;border-bottom:1px solid #2d383b}span{color:white;font-variant-numeric:tabular-nums}p{font-size:13px;color:#a9bbbd}
+dialog{padding:0;border:0;max-width:96vw;max-height:95vh;background:#101415}dialog img{display:block;cursor:zoom-out}dialog::backdrop{background:#000c}
+@media(max-width:760px){main{grid-template-columns:1fr}article{aspect-ratio:4/3;min-height:0}}
+</style>
+<header><h1><b>S3</b>　USB 카메라</h1><div id="link">연결 확인 중</div></header>
+<main><article><div id="empty"><svg width="64" height="54" viewBox="0 0 64 54" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 18Q5 12 11 12H20L25 5H39L44 12H53Q59 12 59 18V43Q59 49 53 49H11Q5 49 5 43Z"/><circle cx="32" cy="30" r="12"/></svg>촬영한 사진이 여기에 표시됩니다</div><img id="pic" alt="촬영한 사진 확대" hidden></article>
+<aside><small>OV5640　 /　 JPEG Q4</small><h2>2560 × 1920</h2>
+<label style="margin-bottom:16px">다음 촬영 방향<select id="orientation" style="background:#303c40;color:white;border:0;padding:6px;border-radius:6px"><option value="4">상하 반전</option><option value="3">180° 회전</option><option value="1">원래 방향</option></select></label>
+<label style="margin-bottom:16px">미리보기<select id="width" style="background:#303c40;color:white;border:0;padding:6px;border-radius:6px"><option value="2560">2560 × 1920 · Q4</option><option value="1600">1600 × 1200 · Q8</option><option value="1024">1024 × 768 · Q10</option></select></label>
+<button id="live" style="margin-bottom:10px">실시간 보기</button>
+<button id="shot" disabled>사진 촬영</button><a id="save" hidden>원본 다운로드</a>
+<p id="msg" role="status">스페이스 키로도 촬영할 수 있어요.</p>
+<label>촬영 처리<span id="ms">—</span></label><label>USB 전송<span id="transfer">—</span></label><label>전체 시간<span id="total">—</span></label><label>사진 크기<span id="size">—</span></label><label>촬영 직후 칩 온도<span id="temp">—</span></label></aside></main>
+<footer><div id="file">photos 폴더에 자동 저장</div><small>사진 클릭으로 원본 확대 · Esc로 닫기</small></footer>
+<dialog id="zoom"><img id="full" alt="원본"></dialog>
+<script>
+const el=id=>document.getElementById(id),shot=el('shot');let busy=false;
+const direction=el('orientation');
+const resolution=el('width');
+resolution.value=localStorage.getItem('previewWidth')||'2560';
+resolution.onchange=()=>localStorage.setItem('previewWidth',resolution.value);
+let ctrl;
+el('live').onclick=async()=>{
+ if(ctrl){ctrl.abort();return}
+ if(busy)return;
+ ctrl=new AbortController();busy=shot.disabled=resolution.disabled=true;
+ el('live').textContent='스트리밍 정지';
+ el('msg').textContent='카메라 준비 중…';
+ el('save').hidden=true;
+ const img=el('pic');let last='',count=0,mark=performance.now();
+ try{
+ const r=await fetch('/live',{method:'POST',headers:{'X-Scanner':'1','X-Width':resolution.value},signal:ctrl.signal});
+ if(!r.ok)throw Error('USB 연결 또는 다른 촬영 창을 확인하세요');
+ const reader=r.body.getReader();let buf=new Uint8Array();
+ while(true){
+  const {value,done}=await reader.read();if(done)break;
+  const a=new Uint8Array(buf.length+value.length);a.set(buf);a.set(value,buf.length);buf=a;
+  while(buf.length>=8){
+   const v=new DataView(buf.buffer,buf.byteOffset),n=v.getUint32(0);
+   if(buf.length<n+8)break;
+   const next=URL.createObjectURL(new Blob([buf.slice(8,8+n)],{type:'image/jpeg'}));
+   const frame=new Image();frame.src=next;await frame.decode();
+   img.src=next;img.hidden=false;el('empty').hidden=true;
+   const transform=direction.value==='4'?'scaleY(-1)':direction.value==='3'?'rotate(180deg)':'';
+   img.style.transform=el('full').style.transform=transform;
+   if(el('zoom').open)el('full').src=next;
+   if(last)URL.revokeObjectURL(last);else {mark=performance.now();count=-1}
+   last=next;
+   const now=performance.now();count++;
+   if(now-mark>=1000){el('msg').textContent='실시간 · '+frame.naturalWidth+' × '+frame.naturalHeight+' · '+(count*1000/(now-mark)).toFixed(1)+' FPS · 5분 후 자동 종료';mark=now;count=0}
+   el('temp').textContent=v.getFloat32(4).toFixed(1)+' °C';
+   el('file').textContent='미리보기는 저장되지 않습니다';
+   buf=buf.slice(n+8);
+  }
+ }
+ }catch(e){if(e.name!=='AbortError')el('link').textContent=e.message}
+ finally{
+ ctrl.abort();ctrl=null;el('live').textContent='실시간 보기';
+ el('msg').textContent=last?'스트리밍 종료 · 사진 촬영 가능':'영상 수신 실패 · USB 연결을 확인하세요';
+ el('live').disabled=true;
+ for(let i=0;i<25;i++){
+  await new Promise(resolve=>setTimeout(resolve,200));
+  try{if(!(await (await fetch('/status')).json()).busy)break}catch{break}
+ }
+ busy=resolution.disabled=el('live').disabled=false;statusCheck();
+ }
+};
+if(location.hash==='#live')el('live').click();
+direction.value=localStorage.getItem('scannerOrientation')||'4';
+direction.onchange=()=>localStorage.setItem('scannerOrientation',direction.value);
+async function statusCheck(){
+ if(busy)return;
+ let port;
+ try{port=(await (await fetch('/status')).json()).port}catch{}
+ if(busy)return;
+ el('link').textContent=port?'● USB 연결됨 · '+port:'USB 연결과 실행 프로그램을 확인하세요';
+ shot.disabled=!port;
+}
+statusCheck();setInterval(statusCheck,3000);
+shot.onclick=async()=>{
+ if(busy)return;
+ busy=shot.disabled=true;shot.textContent='촬영 중…';el('msg').textContent='원본을 수신하고 있습니다.';
+ try{
+ direction.disabled=true;
+ const r=await fetch('/capture',{method:'POST',headers:{'X-Scanner':'1','X-Orientation':direction.value}});
+ const d=await r.json();if(!r.ok)throw Error(d.error);
+ const path='/'+d.file, image=new Image();image.src=path;await image.decode();
+ el('pic').style.transform=el('full').style.transform='';
+ el('pic').src=path;el('empty').hidden=true;el('pic').hidden=false;
+ el('save').href=path;el('save').download=d.file;el('save').hidden=false;
+ for(const k of ['ms','transfer','total'])el(k).textContent=(d[k]/1000).toFixed(2)+' 초';
+ el('size').textContent=Math.round(d.size/1024)+' KiB';el('temp').textContent=d.temp==null?'—':d.temp+' °C';
+ el('file').textContent='photos / '+d.file;el('msg').textContent='CRC 검사 통과 · 원본 저장 완료';
+ }catch(e){el('msg').textContent='촬영 실패 · '+e.message}
+ finally{busy=false;direction.disabled=false;shot.textContent='사진 촬영';statusCheck()}
+};
+el('pic').onclick=()=>{el('full').src=el('pic').src;el('zoom').showModal()};
+el('zoom').onclick=()=>el('zoom').close();
+onkeydown=e=>{if(e.code==='Space'&&e.target.tagName!=='SELECT'&&!el('zoom').open){e.preventDefault();if(!e.repeat)shot.click()}};
+</script></html>
