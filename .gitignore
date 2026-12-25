@@ -1,0 +1,35 @@
+# 빌드 결과
+.pio/
+__pycache__/
+/mockup/tools/build/
+
+# 실제 전표 사진: 거래처와 금액이 보이므로 절대 올리지 않는다
+photos/
+*.jpg
+*.jpeg
+
+# 보드 원본 백업과 로그 (저장된 Wi-Fi 정보가 들어 있을 수 있다)
+*.bin
+*.sha256
+*.log
+
+# PC마다 다른 설정
+/src/wifi_local.h
+/platformio_local.ini
+*.lnk
+.vscode/*
+!.vscode/extensions.json
+
+# 처음에 보드를 점검할 때 쓴 파일
+/capture.py
+/check_live.py
+/monitor.py
+/src/main.cpp
+/src/camera.cpp
+/src/live.cpp
+/src/app_httpd.cpp
+/src/camera_index.h
+/src/board_config.h
+
+# 버린 설계의 목업
+/mockup/old-*/
