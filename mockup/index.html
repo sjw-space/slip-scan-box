@@ -50,9 +50,9 @@ figcaption{font-size:14px;color:var(--soft);margin-top:6px;line-height:1.4}
 <div id="why"><div><h2>왜 한 장씩만 내려오나요</h2><p>축 하나가 칸 두 개를 맡습니다. 평소에는 반달 조각의 평평한 면이 두 칸을 모두 막습니다. 뒤로 돌면 뒤 칸만, 앞으로 돌면 앞 칸만 열립니다. 축 두 개는 프로그램이 한 번에 하나만 돌립니다. 한 칸에 두 장을 꽂으면 함께 내려오므로 칸마다 한 장씩 꽂습니다.</p></div>
 <div><h2>어떻게 스스로 시작하나요</h2><p>초록 불빛 하나가 네 칸을 가로지릅니다. 전표가 이 빛을 가리면 2초쯤 뒤 시작합니다. 어느 칸인지는 모르므로 한 칸씩 차례로 열어 봅니다. 찍는 동안에는 모두 닫혀 있어서 다른 칸에 더 꽂아도 됩니다.</p></div>
 <div><h2>얇은 종이가 틈으로 새지 않나요</h2><p>칸막이가 전표를 받치는 자리보다 2cm 더 내려옵니다. 반달 조각은 칸막이에 낸 좁은 홈으로만 드나듭니다. 그래서 전표는 떨어질 때까지 양옆이 칸막이에 막혀 있습니다.</p></div>
-<div><h2>전표를 넣기 어렵지 않나요</h2><p>입구는 20mm로 넓고, 안쪽은 5mm로 좁아집니다. 칸마다 뒤쪽에 비탈이 있습니다. 전표를 비탈에 기대고 놓으면 미끄러져 들어갑니다.</p></div>
+<div><h2>전표를 넣기 어렵지 않나요</h2><p>입구는 20mm로 넓고, 안쪽은 5mm로 좁아집니다. 칸마다 뒤쪽에 비탈이 있습니다. 전표를 비탈에 기대고 놓으면 미끄러져 들어갑니다. 비탈은 앞 칸으로 갈수록 1cm씩 짧아서, 네 입구가 계단처럼 한눈에 보입니다.</p></div>
 <div><h2>정전되면 두 장이 겹치지 않나요</h2><p>칸을 열기 전에 사진을 찍어 팔 위가 비었는지 봅니다. 전표가 남아 있으면 그것부터 처리합니다. 전표가 잘 보이도록 촬영 판은 검은색입니다. 이 기능은 카메라와 서보 프로그램을 합칠 때 넣습니다.</p></div>
-<div><h2>비탈이 왜 이렇게 긴가요</h2><p>전표는 칸보다 길어서 윗부분이 밖으로 나옵니다. 받쳐 주지 않으면 얇은 종이는 뒤로 휘어 넘어가고, 칸이 열려도 내려오지 않습니다. 비탈이 12cm까지 받쳐 주면 얇은 종이도 내려오는 것을 계산으로 확인했습니다.</p></div>
+<div><h2>비탈이 왜 이렇게 긴가요</h2><p>전표는 칸보다 길어서 윗부분이 밖으로 나옵니다. 받쳐 주지 않으면 얇은 종이는 뒤로 휘어 넘어가고, 칸이 열려도 내려오지 않습니다. 맨 뒤 칸은 12cm, 맨 앞 칸은 9cm까지 받쳐 줍니다. 이 길이면 얇은 종이도 내려오는 것을 계산으로 확인했습니다.</p></div>
 <div><h2>대충 잘라도 되나요</h2><p>축이 3mm, 각도가 10° 틀어져도 한 칸만 열리는 것을 계산으로 확인했습니다. 사진 높이와 여는 각도는 조립한 뒤 맞춰 저장합니다.</p></div>
 <div><h2>위치가 점점 틀어지지 않나요</h2><p>서보는 자기 각도를 스스로 재면서 맞춥니다. 밀려도 제자리로 돌아오므로 오차가 쌓이지 않고, 걸림턱에 대어 기준을 잡을 필요도 없습니다.</p></div>
 <div><h2>왜 세 번 찍나요</h2><p>렌즈는 가운데 원 안쪽만 선명합니다. 전표를 86mm씩 내리며 찍고, 각 사진의 선명한 부분만 이어 붙입니다. 조명은 찍을 때만 켜집니다. 큰 전표와 작은 전표는 같은 벽과 같은 팔에 닿으므로 멈추는 위치도 같습니다.</p></div>
@@ -66,7 +66,7 @@ figcaption{font-size:14px;color:var(--soft);margin-top:6px;line-height:1.4}
 <script>
 {
 const $=i=>document.getElementById(i), clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v)), lerp=(a,b,t)=>a+(b-a)*t, ease=t=>t*t*(3-2*t);
-const PITCH=86, R=105, CAM=375, GAP=25, DEEP=90, FLOOR=250, LOW=230, LIP=361, TIP=480, BACK=15, END=-229, QL=278, QEND=274;   // mm; u runs up the slope, v away from the plate. GAP: from slot to slot, DEEP: all four slots, FLOOR: waiting slips stand here, LOW: lower end of the dividers, LIP: here the straight part of the slots ends and the slopes begin, TIP: upper end of the slopes, BACK: how far a slope leans back
+const PITCH=86, R=105, CAM=375, GAP=25, DEEP=90, FLOOR=250, LOW=230, LIP=361, TIP=480, STEP=10, BACK=15, END=-229, QL=278, QEND=274;   // mm; u runs up the slope, v away from the plate. GAP: from slot to slot, DEEP: all four slots, FLOOR: waiting slips stand here, LOW: lower end of the dividers, LIP: here the straight part of the slots ends and the slopes begin, TIP: upper end of the longest slope, STEP: each slope further to the front is this much shorter, BACK: how far a slope leans back
 const BIG={L:268,B:182}, SMALL={L:210,B:148}, WALL=93, HL=-143, HR=123;              // slips; inner side of the reference wall; inner sides of the box, more room on the side of the servos
 for(const g of [BIG,SMALL])g.z=WALL-1-g.B/2;                                              // middle of a slip that lies against the wall
 const A=50*Math.PI/180, RA=28*Math.PI/180;                                            // slope of the plate, slope of the bin
@@ -78,7 +78,7 @@ const solve=(f,lo,hi)=>{for(let i=0;i<50;i++){const m=(lo+hi)/2;f(m)<0?lo=m:hi=m
 const STOP=PHOTO.map(u=>solve(x=>edge(x)-u,-60,60)), LET=solve(x=>ARM.R*Math.cos(x*rad)-ARM.h*Math.sin(x*rad)-ARM.d-.6,-60,0);   // arm angles for the three photos; below LET the tip is behind the paper and the slip slides off
 // highest point of a half-moon piece under the paper in slot n, measured from the shaft, when the shaft is turned by a degrees (+ opens the front slot, - the rear one); null: nothing is left under the paper
 const hold=(n,a)=>{const x=VS(n)-HM.ax[n>>1],c=Math.sqrt(HM.r**2-x*x),S=Math.sin(a*rad),K=Math.cos(a*rad);if(c*K+x*S<=1e-6)return c;const y=-x*S/K;return K<1e-6||y<-c?null:y};
-const TILT=Math.atan2(BACK,TIP-LIP),lean=x=>x<LIP?0:(x-LIP)*Math.tan(TILT)+Math.min(60,Math.max(0,x-TIP))**2/300;      // a waiting slip lies on the slope behind it; its last bit bends over the end
+const TILT=Math.atan2(BACK,TIP-LIP),TOP=n=>TIP-STEP*n,lean=(x,n)=>x<LIP?0:(x-LIP)*Math.tan(TILT)+Math.min(75,Math.max(0,x-TOP(n)))**2/270;      // a waiting slip lies on the slope behind it; its last bit bends over the end
 const VS=n=>GAP*n+5.6, REACH=n=>Math.sqrt(HM.r**2-(VS(n)-HM.ax[n>>1])**2), BX=-181, BY=-225, OU=BX*Math.cos(A)+BY*Math.sin(A), OV=-BX*Math.sin(A)+BY*Math.cos(A);      // BX, BY: rear edge of the bin floor, just in front of the arm
 /* ---------- sample slips ---------- */
 const F='"IBM Plex Sans KR","Malgun Gothic",sans-serif', canvas=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c};
@@ -109,7 +109,7 @@ function drawShots(){
     c.strokeStyle='#e8412c';c.lineWidth=5;c.beginPath();c.arc(240,280,R*k,0,7);c.stroke()}
    $(id+3).getContext('2d').drawImage(g.slip,0,0)}
 }
-$('dims').innerHTML=[['723 × 272 × 706','상자 바깥 깊이 × 폭 × 높이 (mm). 전표 받침은 위로 8cm, 뒤로 4cm 더 나옵니다'],['50°','전표 칸과 촬영 판의 기울기'],['30 cm','한 번에 미끄러지는 최대 거리'],['3개','서보 수 (SG90)']].map(d=>`<div><b>${d[0]}</b><span>${d[1]}</span></div>`).join('');
+$('dims').innerHTML=[['723 × 272 × 706','상자 바깥 깊이 × 폭 × 높이 (mm). 전표 받침은 위로 6cm, 뒤로 4cm 더 나옵니다'],['50°','전표 칸과 촬영 판의 기울기'],['30 cm','한 번에 미끄러지는 최대 거리'],['3개','서보 수 (SG90)']].map(d=>`<div><b>${d[0]}</b><span>${d[1]}</span></div>`).join('');
 
 /* ---------- timeline: q(name, seconds, arm from, arm to, tray open at the start and at the end (0 = all shut), caption, kind, slip number, slips put in), arm in degrees ---------- */
 const q=(name,d,a,b,p,e,text,k='',n=0,load=[])=>({name,d,a,b,p,e,text,k,n,load});
@@ -145,7 +145,7 @@ const TAKEN=PLAN.back.slice(0,PLAN.back.findIndex(s=>s.k==='shut')).reduce((a,s)
 const DU=-Math.cos(A-RA),DV=Math.sin(A-RA),bin=(d,h)=>[OU+h*DV+d*DU,OV-h*DU+d*DV];
 function track(n,k,h){
   const pts=[],vs=VS(n),W=22+1.55*vs,tl=28,q0=(.6-OV+h*DU)/DV,cu=bin(q0,h)[0],add=(a,b)=>{const l=pts[pts.length-1];pts.push([a,b,l?l[2]+Math.hypot(a-l[0],b-l[1]):0])};
-  for(let x=760;x>cu+tl;x-=4)add(x,.6+(vs-.6)*k*(x>=LOW?1:ease(clamp((x-LOW+W)/W)))-k*lean(x));
+  for(let x=760;x>cu+tl;x-=4)add(x,.6+(vs-.6)*k*(x>=LOW?1:ease(clamp((x-LOW+W)/W)))-k*lean(x,n));
   for(let i=0;i<=12;i++){const b=i/12,g=1-b;add(g*g*(cu+tl)+2*b*g*cu+b*b*(cu+tl*DU),g*g*.6+2*b*g*.6+b*b*(.6+tl*DV))}
   add(...bin(QEND,h));add(...bin(QEND+30,h));return pts}
 const along=(T,s)=>{let i=1;while(i<T.length-1&&T[i][2]<s)i++;const a=T[i-1],b=T[i],f=(s-a[2])/(b[2]-a[2]);return[lerp(a[0],b[0],f),lerp(a[1],b[1],f)]};
@@ -205,17 +205,17 @@ const plateShape=(Q,holes,d,mat,name)=>{const h=new THREE.Shape();Q.forEach((q,i
 const EYE=[{u:FLOOR+21,v0:0,v1:DEEP,led:DEEP},{u:LOW+8,v0:0,v1:DEEP,led:DEEP}],EZ=20;
 // slots: eight sheets, two for each slot, 5 mm apart. Between two slots there are 10 mm, wide enough for the 8 mm shaft. These gaps are closed and drawn dark, so that two sheets and the gap look like the one wall they are.
 // The straight part ends at LIP. From there a slope leans back behind every slot and carries the upper part of the slip, which would otherwise bend over and hold the slip back. The front walls of slots 1 to 3 go on until they touch the next slope and carry it,
-// so the opening grows from 5 mm to 20 mm without a ledge
+// so the opening grows from 5 mm to 20 mm without a ledge. From slot 1 at the back to slot 4 each slope is 10 mm shorter: the line over the four openings rises by about 20 degrees instead of 40, and every slope shows above the one in front of it
 const NOTCH=6.5,NTOP=FLOOR+HM.r+2.5,CORNER=[FLOOR+20,-95],WV=i=>GAP*(i>>1)+10*(i%2),HIGH=LOW+205,divider=top=>{const Q=[[top,-OW],[top,OW],[LOW,OW]];for(const z of HM.z)Q.push([LOW,z+NOTCH],[NTOP,z+NOTCH],[NTOP,z-NOTCH],[LOW,z-NOTCH]);Q.push([LOW,CORNER[1]],CORNER,[CORNER[0],-OW]);return Q};
 for(let i=0;i<8;i++){const e=plateShape(divider(i%2&&i<7?HIGH:LIP),EYE.map(b=>[b.u,EZ,4]),5,m.sheet,'divider '+(i+1));e.rotation.x=Math.PI/2;e.position.y=WV(i)+5;I.add(e)}
 for(let i=0;i<7;i++){const wall=i%2;for(const z of [[WALL,OW],[-OW,-WALL]])box(I,wall?m.sheet:z[0]>0?m.near:m.bin,z[0]<0||wall?CORNER[0]+2:LOW,LIP,WV(i)+5,WV(i+1),...z).name='strip'}
-for(let n=0;n<4;n++){const g=new THREE.Group(),l=Math.hypot(TIP-LIP,BACK);g.position.set(LIP,GAP*n+5,0);g.rotation.z=-TILT;I.add(g);box(g,m.wood,0,l,-5,0,-OW,OW).name='slope '+(n+1);box(g,m.red,0,l,0,5,WALL,OW).name='slope rail';box(g,m.bin,0,l,0,5,-OW,-WALL).name='slope rail'}
+for(let n=0;n<4;n++){const g=new THREE.Group(),l=(TOP(n)-LIP)/Math.cos(TILT);g.position.set(LIP,GAP*n+5,0);g.rotation.z=-TILT;I.add(g);box(g,m.wood,0,l,-5,0,-OW,OW).name='slope '+(n+1);box(g,m.red,0,l,0,5,WALL,OW).name='slope rail';box(g,m.bin,0,l,0,5,-OW,-WALL).name='slope rail'}
 // side rails, the upper part covered so that the paper lies flat where it is photographed; clear guide plate
 box(I,m.red,END,104,0,5,WALL,OW);box(I,m.bin,END,104,0,5,-OW,-WALL);for(const z of [[WALL-5,OW],[-OW,-WALL+5]])box(I,m.bin,-60,100,5,10,...z);
 {const g=new THREE.Group(),dx=123,dy=81.6,l=148;g.position.set(106,10,0);g.rotation.z=Math.atan2(dy,dx);I.add(g);box(g,m.bin,0,l,0,5,-OW,OW)}
 // side plates that join the slots and the photo plate. The left one carries the two servos and is doubled there, the right one has the holes in which the shafts turn
 const SERVO=HM.ax.map(v=>[FLOOR-6.4,v-6.6,FLOOR+17.4,v+6.6]);
-{const Q=[[101,-5],[LIP,-5],[TIP,-5-BACK],[TIP,DEEP-BACK],[LIP,DEEP],[101,DEEP]],a=plateShape(Q,HM.ax.map(v=>[FLOOR,v,HM.rod+.25]),5,m.near,'side plate right'),b=plateShape(Q,SERVO,5,m.bin,'side plate left'),c=plateShape([[FLOOR-35,-5],[FLOOR+50,-5],[FLOOR+50,DEEP],[FLOOR-35,DEEP]],SERVO,5,m.bin,'servo plate');a.position.z=OW;b.position.z=-OW-5;c.position.z=-OW-10;I.add(a,b,c)}
+{const Q=[[101,-5],[LIP,-5],[TIP,-5-BACK],[TOP(3),DEEP-(TOP(3)-LIP)*Math.tan(TILT)],[LIP,DEEP],[101,DEEP]],a=plateShape(Q,HM.ax.map(v=>[FLOOR,v,HM.rod+.25]),5,m.near,'side plate right'),b=plateShape(Q,SERVO,5,m.bin,'side plate left'),c=plateShape([[FLOOR-35,-5],[FLOOR+50,-5],[FLOOR+50,DEEP],[FLOOR-35,DEEP]],SERVO,5,m.bin,'servo plate');a.position.z=OW;b.position.z=-OW-5;c.position.z=-OW-10;I.add(a,b,c)}
 // the two shafts: an 8 mm wooden rod, the servo horn with a hub, two half-moon pieces. Flat side up = both slots shut
 const MOON=(()=>{const Q=[],a=Math.asin(HM.hub/HM.r);Q.push([0,HM.r]);for(let i=1;i<=24;i++){const w=Math.PI/2+Math.PI*i/24;Q.push([HM.r*Math.cos(w),HM.r*Math.sin(w)])}for(let i=0;i<=12;i++){const w=-Math.PI/2+Math.PI*i/12;Q.push([HM.hub*Math.cos(w),HM.hub*Math.sin(w)])}return Q})();
 const SHAFT=HM.ax.map((v,k)=>{const g=new THREE.Group();g.position.set(FLOOR,v,0);I.add(g);for(const z of HM.z){const e=plateShape(MOON,[],HM.t,m.red,'half moon');e.position.z=z-HM.t/2;g.add(e)}
@@ -280,7 +280,7 @@ const SEG=60,SS=[BIG,SMALL].map(k=>sheet(I,SEG,k)),five=f=>[BIG,SMALL].map(k=>[0
 const HS=five(k=>sheet(I,24,k)),BS=five((k,i)=>{const g=sheet(B,1,k);g.rotation.x=-Math.PI/2;g.position.set(-QEND+k.L/2,.6+1.25*i,k.z);return g});
 function bend(p,S){const a=S.geo.attributes.position,k=S.k;for(let i=0;i<=SEG;i++){const e=k.L*i/SEG,a0=along(p.T,p.p-e),a1=p.drop?bin(QEND-e,p.h):a0,x=lerp(a0[0],a1[0],p.drop),y=lerp(a0[1],a1[1],p.drop);a.setXYZ(i,x,y,k.z-k.B/2);a.setXYZ(i+SEG+1,x,y,k.z+k.B/2)}a.needsUpdate=true;S.geo.computeVertexNormals()}
 // slip in slot n, lower edge at u0; up: how far it is pushed in, 1 = the hand has let go
-function lay(S,n,u0,up){const a=S.geo.attributes.position,k=S.k,f=up**6;for(let i=0;i<=24;i++){const e=u0+k.L*i/24,d=Math.max(0,e-LIP),x=Math.min(e,LIP)+d*Math.cos(TILT),y=VS(n)-lerp(d*Math.sin(TILT),lean(x),f);a.setXYZ(i,x,y,k.z-k.B/2);a.setXYZ(i+25,x,y,k.z+k.B/2)}a.needsUpdate=true;S.geo.computeVertexNormals()}
+function lay(S,n,u0,up){const a=S.geo.attributes.position,k=S.k,f=up**6;for(let i=0;i<=24;i++){const e=u0+k.L*i/24,d=Math.max(0,e-LIP),x=Math.min(e,LIP)+d*Math.cos(TILT),y=VS(n)-lerp(d*Math.sin(TILT),lean(x,n),f);a.setXYZ(i,x,y,k.z-k.B/2);a.setXYZ(i+25,x,y,k.z+k.B/2)}a.needsUpdate=true;S.geo.computeVertexNormals()}
 // sharp zone
 const zone=new THREE.Mesh(new THREE.RingGeometry(R-1.6,R,96),new THREE.MeshBasicMaterial({color:new THREE.Color('#ff5a44').convertSRGBToLinear(),transparent:true,depthWrite:false}));zone.rotation.x=-Math.PI/2;zone.position.y=2.5;I.add(zone);
 const cone=new THREE.Mesh(new THREE.CylinderGeometry(5,R,CAM-8,64,1,true),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.1,depthWrite:false,side:THREE.DoubleSide}));cone.position.y=(CAM-8)/2+1;I.add(cone);
@@ -298,8 +298,8 @@ let view='전체';const near=(...a)=>()=>a.includes(view),wide=()=>w>700,big=()=
 const tip=(p,r)=>{const x=p.arm*rad;return[ARM.c+r*Math.sin(x),-ARM.d+r*Math.cos(x)]};
 const tags=[['카메라 + ESP32-S3',()=>at3(8,CAM+20,40),()=>big()||view==='촬영부'],['LED 조명',()=>at3(-105,220,-112),()=>wide()&&(big()||view==='촬영부')],['전표 칸',()=>at3(view==='옆면'?LIP-12:LIP-30,DEEP,view==='전체'?-70:-20),()=>big()],
  ['기준 벽',()=>view==='전표 칸'?at3(LIP+40,3,OW):at3(-165,6,WALL+1),near('전표 칸','촬영부')],
- ...[0,1,2,3].map(n=>[(n+1)+'번',()=>view==='반달 조각'?at3(FLOOR+52,GAP*n+7.5,WALL):view==='입구'?at3(TIP,GAP*n-BACK+2.5,OW-6):at3(TIP+3,GAP*n-BACK+14,OW-10),near('전표 칸','반달 조각','입구')]),
- ['입구 20mm',()=>at3(TIP,GAP*3-BACK+15,-80),near('입구')],['안쪽 5mm',()=>at3(LIP,GAP*3+7.5,40),near('입구')],['비탈',()=>at3(LIP+75,GAP*3-7,OW),near('전표 칸')],['비탈: 전표를 여기에 기대고 놓음',()=>at3(TIP-45,GAP*3+2,-10),near('입구')],['기준 벽',()=>at3(LIP+30,GAP*3+7,WALL+6),near('입구')],
+ ...[0,1,2,3].map(n=>[(n+1)+'번',()=>view==='반달 조각'?at3(FLOOR+52,GAP*n+7.5,WALL):view==='입구'?at3(TOP(n),GAP*n+2.5-lean(TOP(n),n),OW-6):at3(TOP(n)+3,GAP*n+14-lean(TOP(n),n),OW-10),near('전표 칸','반달 조각','입구')]),
+ ['입구 20mm',()=>at3(TOP(3),GAP*3+15-lean(TOP(3),3),-80),near('입구')],['안쪽 5mm',()=>at3(LIP,GAP*3+7.5,40),near('입구')],['비탈',()=>at3(LIP+62,GAP*3-6,OW),near('전표 칸')],['비탈: 전표를 여기에 기대고 놓음',()=>at3(TOP(3)-40,GAP*3+2,-10),near('입구')],['기준 벽',()=>at3(LIP-6,GAP*3+7,WALL+6),near('입구')],
  ['반달 조각',p=>{const a=p.ang[1]*rad;return at3(FLOOR-13*Math.cos(a),HM.ax[1]-13*Math.sin(a),HM.z[view==='반달 조각'?1:0]+3)},near('반달 조각','아래에서')],['축 1 (1·2번 칸)',()=>at3(FLOOR,HM.ax[0],OW+6),near('반달 조각')],['축 2 (3·4번 칸)',()=>at3(FLOOR,HM.ax[1],OW+6),near('반달 조각')],['서보 1, 2',()=>at3(FLOOR+6,HM.ax[1],-OW-24),near('전체','옆면','아래에서')],['빛 센서 1: 칸에 전표가 있나',()=>at3(EYE[0].u,DEEP+7,EZ),near('전표 칸')],['빛 센서 2: 전표가 지나가나',()=>at3(EYE[1].u-2,DEEP+7,EZ),near('전표 칸')],
  ['사진 팔',p=>at3(...tip(p,ARM.R-6),FZ[1]),near('전체','옆면','촬영부','아래에서')],['팔 두 갈래',p=>at3(...tip(p,140),FZ[1]),near('사진 팔')],['서보 3',()=>at3(ARM.c,-ARM.d-8,FZ[0]-36),near('옆면','사진 팔','아래에서')],['팔이 지나는 틈',()=>at3(-70,-5,FZ[1]),near('사진 팔')],['보관함',()=>[-350,-285,70],near('전체','옆면','보관함')],
  ['앞문',()=>[X0,46,70],p=>!p.door&&(big()||view==='보관함')&&wide()],['안내판',()=>at3(165,45,-80),near('촬영부')],['서보 1, 2 (전표 칸)',()=>at3(FLOOR+20,HM.ax[1]+6,-OW-24),near('배선')],['서보 3 (사진 팔)',()=>at3(ARM.c,-ARM.d-8,FZ[0]-36),near('배선')],['8구 커넥터 5V',()=>at3(C5-8,CV+6,-128),near('배선')],['8구 커넥터 GND',()=>at3(CG,CV-4,-128),near('배선')],['조명 스위치 모듈',()=>at3(SW[0],SW[1]+8,-128),near('배선')],['LED 띠 ㄷ자',()=>at3(-40,LV+4,-LZ),near('배선')],['카메라 + ESP32-S3',()=>at3(8,CAM+20,40),near('배선')],['빛 센서 1',()=>at3(EYE[0].u,DEEP+7,EZ),near('배선')],['빛 센서 2',()=>at3(EYE[1].u,-4,EZ),near('배선')],['5V 어댑터 꽂는 곳',()=>[X1-14,BOT+18,-75],near('배선','옆면')]].map(([n,f,on])=>{const e=document.createElement('div');e.className='tag';e.textContent=n;$('tags').append(e);return{e,f,on}});
