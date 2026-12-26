@@ -1,25 +1,29 @@
-// 전표 박스 모터 시험 프로그램 (카메라 없이 모터 2개, 버튼, 조명만 씁니다)
-// 전원: 모터는 5V 어댑터, 보드는 PC USB. 어댑터의 5V를 보드 5V 핀에 연결하지 말고 GND만 서로 잇습니다.
+// 전표 박스 서보 시험 프로그램 (카메라 없이 서보 3개, 빛 센서 2개, 조명만 씁니다)
+// 전원: 서보는 5V 어댑터, 보드는 PC USB. 어댑터의 5V를 보드 5V 핀에 연결하지 말고 GND만 서로 잇습니다.
 // 시리얼 모니터에 ? 를 치면 명령 목록이 나옵니다.
 #include <Arduino.h>
 #include <Preferences.h>
+#include <esp_timer.h>
 
-constexpr uint8_t BUTTON = 38, LIGHT = 2;
-constexpr float STEPS_PER_DEG = 4096 / 360.0f;            // half steps of a 28BYJ-48
-constexpr int SLOW = 3000, FAST = 1400, HOMING = 2000;    // microseconds per half step: start, travel, towards the stop
-constexpr int RAMP = 20;                                  // how much faster each half step gets
-constexpr int LAND_MS = 1000, SLIDE_MS = 800, LIGHT_MS = 1200, REST_MS = 30000;
-constexpr float EXTRA = 20;                               // degrees turned beyond the stop, more than a landing slip can push the arm
+constexpr uint8_t LIGHT = 48, EYE[2] = {1, 2};          // light sensors: 0 = a slip stands in a tray, 1 = a slip slides out below the trays
+constexpr float SHAFT_SPEED = 450, ARM_SPEED = 80, TRY_SPEED = 45;   // degrees per second
+constexpr int TICK_MS = 20, FOLLOW_MS = 120;              // one servo pulse, time a servo needs to catch up after a move
+constexpr int LAND_MS = 400, STILL_MS = 500, SLIDE_MS = 800, LIGHT_MS = 1200;   // slip comes to rest, arm stops shaking, slip slides into the bin, light on
+constexpr uint32_t LIGHT_LIMIT_MS = 20000;               // left on for minutes, the strip gets hot enough to soften glue and foam board
+constexpr int START_MS = 2000, LOOK_MS = 600, JAM_MS = 5000;   // slip lies still before the start, wait at an open tray, longest way out of a tray
+constexpr float SHADE = 1.8;                              // a beam counts as covered when the sensor is this much darker than without paper
+constexpr float NEAR_SHUT = 5;                            // a shaft this close to its shut angle counts as shut
 
-struct Settings {
-  float start = 5;                      // snail plate: degrees from its stop to "시작"
-  float photo[3] = {3.1, 36.9, 71.9};   // arm: degrees below the upper end of the slits
-  float hide = 90.4;
-  int8_t dir[2] = {1, 1};
+struct Settings {                       // all angles in degrees from the middle of the servo
+  float shut[2] = {0, 0};               // shafts: flat side up
+  float tray[4] = {-90, 90, -90, 90};   // shaft 1 opens tray 1 (rear) and 2, shaft 2 opens tray 3 and 4 (front)
+  float photo[3] = {34.3, 0.5, -34.5};  // arm: 0 = square to the plate, + = up
+  float hide = -53;
+  int8_t dir[3] = {1, 1, 1};
+  float clear[2] = {0, 0};              // sensors without paper, 0 = not measured yet
 } cfg;
 Preferences prefs;
-bool halted = false, resting = true;
-uint32_t lastMove = 0;
+bool halted = false, seenPaper = false;   // seenPaper: a slip crossed the lower beam during a watched move
 unsigned slips = 0;
 
 // both USB-C ports of the board work: Serial is OTG, Serial0 is TTL
@@ -35,165 +39,224 @@ void say(const char *format, ...) {
 int readKey() { return Serial.available() ? Serial.read() : Serial0.available() ? Serial0.read() : -1; }
 bool stopAsked() {
   const int key = readKey();
-  if (key == 'x' || key == 'X' || !digitalRead(BUTTON)) halted = true;
+  if (key == 'x' || key == 'X') halted = true;
   return halted;
 }
 bool pause(uint32_t ms) {
   for (uint32_t from = millis(); millis() - from < ms; delay(5)) if (stopAsked()) return false;
   return true;
 }
+// goes out by itself, also when the rest of the program hangs
+esp_timer_handle_t lightOut;
+void light(bool on) {
+  esp_timer_stop(lightOut);
+  digitalWrite(LIGHT, on);
+  if (on) esp_timer_start_once(lightOut, LIGHT_LIMIT_MS * 1000ULL);
+}
+void save() { prefs.putBytes("servo1", &cfg, sizeof cfg); }
 
-struct Motor {
-  uint8_t pin[4];
+// Each sensor hangs between its pin and GND, the pull-up of the pin does the rest: more light = lower voltage. The result is its resistance in units of the pull-up.
+float eye(int i, int n = 4) {
+  uint32_t sum = 0;
+  for (int k = 0; k < n; ++k) sum += analogReadMilliVolts(EYE[i]);
+  const float mv = constrain(sum / float(n), 1.0f, 3200.0f);
+  return mv / (3300 - mv);
+}
+bool covered(int i) { return eye(i) > SHADE * cfg.clear[i]; }
+
+struct Servo {
+  // The core puts all three on the first free timer (0), whatever the channel. So the final program has to give the camera another one: LEDC_TIMER_3, LEDC_CHANNEL_7.
+  uint8_t pin, channel;
   const char *name;
   int8_t &dir;
-  long pos = 0;          // half steps from the stop; motor 1 counts up, the arm counts down
-  uint8_t phase = 0;
-  bool known = false;    // pos is measured from the stop
+  float at = 0;                         // last angle that was sent
+  bool on = false;
 
-  void coils(uint8_t bits) { for (int i = 0; i < 4; ++i) digitalWrite(pin[i], bits >> i & 1); }
-  void hold() {
-    static const uint8_t table[8] = {1, 3, 2, 6, 4, 12, 8, 9};
-    coils(table[phase]);
+  void send(float deg) {
+    at = constrain(deg, -90.0f, 90.0f);
+    const float us = 1450 + dir * at * (950 / 90.0f);      // 500 to 2400 microseconds for 180 degrees
+    ledcWrite(pin, lround(us * 16384 / 20000));            // 14 bits, 50 pulses per second
+    on = true;
   }
-  void step(int sign) {
-    pos += sign;
-    phase = (phase + sign * dir) & 7;
-    hold();
-  }
-  bool turn(long steps, int fast) {
+  void off() { ledcWrite(pin, 0); on = false; }
+  // Goes there evenly. After power-on nobody knows where the servo stands, so its first move is a jump. watch = true: notice paper in the lower beam on the way.
+  bool to(float deg, float speed, bool watch = false) {
     if (halted) return false;
-    const int sign = steps < 0 ? -1 : 1;
-    const long count = labs(steps);
-    hold();
-    delay(5);
-    resting = false;
-    for (long i = 0; i < count; ++i) {
+    deg = constrain(deg, -90.0f, 90.0f);
+    if (!on) { send(deg); return pause(600); }
+    const float from = at;
+    const int ticks = ceilf(fabsf(deg - from) / speed * 1000 / TICK_MS);
+    for (int i = 1; i <= ticks; ++i) {
       if (stopAsked()) return false;
-      step(sign);
-      delayMicroseconds(max<long>(fast, SLOW - RAMP * min(i, count - 1 - i)));
+      send(from + (deg - from) * i / ticks);
+      for (uint32_t t = millis(); millis() - t < TICK_MS; delay(2)) if (watch && covered(1)) seenPaper = true;
     }
-    lastMove = millis();
+    for (uint32_t t = millis(); millis() - t < FOLLOW_MS; delay(2)) { if (stopAsked()) return false; if (watch && covered(1)) seenPaper = true; }
     return true;
   }
-  bool to(float deg) { return turn(lround(deg * STEPS_PER_DEG) - pos, FAST); }
-  // Turn until the stop holds the motor, then count from there. The last coil pattern is always the same, so the rest position is too.
-  bool home(float deg, int sign) {
-    known = false;
-    if (!turn(sign * lround(deg * STEPS_PER_DEG), HOMING)) return false;
-    while (phase) { step(sign); delayMicroseconds(HOMING); }
-    delay(100);
-    pos = 0;
-    return known = true;
-  }
-  float angle() const { return pos / STEPS_PER_DEG; }
 };
-Motor plate{{42, 41, 40, 39}, "모터 1(달팽이 판)", cfg.dir[0]};
-Motor arm{{47, 21, 14, 1}, "모터 2(사진 팔)", cfg.dir[1]};
+Servo shaft[2] = {{21, 4, "서보 1(1·2번 칸)", cfg.dir[0]}, {47, 5, "서보 2(3·4번 칸)", cfg.dir[1]}};
+Servo arm{14, 6, "서보 3(사진 팔)", cfg.dir[2]};
+Servo &servo(int i) { return i < 2 ? shaft[i] : arm; }
 
-void rest() { plate.coils(0); arm.coils(0); resting = true; }
-bool armTo(float below) { return arm.to(-below); }
-bool plateTo(int step) { return plate.to(cfg.start + 60 * step); }
-bool homeArm(float deg = 130) { return arm.home(deg, 1) && armTo(cfg.photo[0]); }
-bool homePlate(float deg = 330) { return plate.home(deg, -1) && plateTo(0); }
-bool homeAll() {
-  say("기준을 잡습니다. 걸림턱에 닿아 딱딱 소리가 나도 정상입니다.");
-  return homeArm() && homePlate();
+bool isShut(int k) { return shaft[k].on && fabsf(shaft[k].at - cfg.shut[k]) < NEAR_SHUT; }
+// only the program keeps the two shafts from opening together, so every way to open a tray goes through here
+bool shutAll() {
+  for (int k = 0; k < 2; ++k) if (!isShut(k) && !shaft[k].to(cfg.shut[k], SHAFT_SPEED)) return false;
+  return true;
 }
+bool openTray(int i) {                                     // i = 0..3
+  seenPaper = false;
+  return shutAll() && shaft[i / 2].to(cfg.tray[i], SHAFT_SPEED, cfg.clear[1] > 0);
+}
+bool armTo(float deg) { return arm.to(deg, ARM_SPEED); }
+bool ready() { return shutAll() && armTo(cfg.photo[0]); }
 
 bool shot(int n) {
+  if (!pause(STILL_MS)) return false;
   say("  %d번 사진 자리", n);
-  digitalWrite(LIGHT, HIGH);
+  light(true);
   const bool ok = pause(LIGHT_MS);
-  digitalWrite(LIGHT, LOW);
+  light(false);
   return ok;
 }
-// a slip lies on the arm: find the stop again, stop at the three heights, let it slide off, come back
+// a slip lies on the arm: stop at the three heights, let it slide off, come back
 bool handleSlip() {
-  if (!homeArm(cfg.photo[0] + EXTRA)) return false;
+  if (!pause(LAND_MS)) return false;
   for (int i = 0; i < 3; ++i) if (!armTo(cfg.photo[i]) || !shot(i + 1)) return false;
   if (!armTo(cfg.hide) || !pause(SLIDE_MS) || !armTo(cfg.photo[0])) return false;
   say("%u번째 전표 끝", ++slips);
   return true;
 }
-bool armReady() {
-  if (!arm.known) say("먼저 h2 로 팔의 기준을 잡으세요.");
-  return arm.known;
+bool eyesReady() {
+  if (!cfg.clear[0]) say("먼저 칸을 비우고 c 로 빛 센서의 기준을 잡으세요.");
+  return cfg.clear[0];
 }
-bool plateReady() {
-  if (!plate.known) say("먼저 h1 로 달팽이 판의 기준을 잡으세요.");
-  return plate.known;
-}
-bool runAll() {
-  if (!armReady() || !plateReady()) return true;
-  if (labs(plate.pos - lround(cfg.start * STEPS_PER_DEG)) > 5) { say("달팽이 판이 시작 자리가 아닙니다. h1 을 먼저 하세요."); return true; }
-  if (!armTo(cfg.photo[0])) return false;
-  for (int i = 1; i <= 4; ++i) {
-    say("%d장째 내립니다.", i);
-    if (!plateTo(i) || !pause(LAND_MS) || !handleSlip()) return false;
+// A tray is open. Did a slip come, and is all of it through?
+enum Look { EMPTY, PASSED, HALT };
+Look look() {
+  for (uint32_t from = millis(); !seenPaper && !covered(1); delay(5)) {
+    if (stopAsked()) return HALT;
+    if (millis() - from > LOOK_MS) return EMPTY;
   }
-  return homePlate(cfg.start + 240 + EXTRA);
+  uint32_t from = millis(), clear = from;
+  while (millis() - clear < 100) {
+    if (stopAsked()) return HALT;
+    if (covered(1)) clear = millis();
+    if (millis() - from > JAM_MS) { say("전표가 칸을 빠져나오다 멈췄습니다. 칸을 연 채로 멈춥니다."); halted = true; return HALT; }
+    delay(5);
+  }
+  return PASSED;
+}
+// Opens one tray, waits for its slip and shuts it. A slip that is put in while the tray is closing can get caught by the closing piece.
+// The lower beam shows it, and then the same tray opens once more instead of the next one.
+Look visit(int i) {
+  if (!openTray(i)) return HALT;
+  Look what = look();
+  while (what != HALT) {
+    Servo &s = shaft[i / 2];
+    seenPaper = false;
+    if (!s.to(cfg.shut[i / 2], SHAFT_SPEED, true)) return HALT;
+    if (seenPaper) what = PASSED;
+    if (!covered(1)) return what;
+    if (!s.to(cfg.tray[i], SHAFT_SPEED)) return HALT;
+    seenPaper = true;
+    what = look();
+  }
+  return what;
+}
+// Starts by itself when a slip stands in any tray. The box does not know which one, so it opens one tray after the other.
+bool runAuto() {
+  if (!eyesReady()) return true;
+  if (!ready()) return false;
+  say("팔 위가 비었는지 보고, 전표를 아무 칸에나 꽂으세요. x 를 치면 끝납니다.");
+  int i = 0;
+  for (uint32_t seen = 0;; delay(5)) {
+    if (stopAsked()) return false;
+    if (!covered(0)) { seen = 0; continue; }
+    if (!seen) seen = millis();
+    if (millis() - seen < START_MS) continue;
+    for (int empty = 0; covered(0); i = (i + 1) % 4) {
+      const Look what = visit(i);
+      if (what == HALT) return false;
+      if (what == PASSED) {
+        say("%d번 칸에서 한 장이 내려왔습니다.", i + 1);
+        if (!handleSlip()) return false;
+        empty = 0;
+      } else if (++empty > 8) {
+        say("칸에 무언가 있는데 내려오지 않습니다. 전표가 걸렸는지, 빛 센서가 어긋났는지 보세요.");
+        return false;
+      }
+    }
+    seen = 0;
+  }
+}
+bool repeatTrays() {
+  for (int n = 1; n <= 5; ++n) {
+    say("칸 %d / 5", n);
+    for (int i = 0; i < 4; ++i) if (!openTray(i) || !pause(400) || !shutAll() || !pause(300)) return false;
+  }
+  say("네 칸이 모두 막혀 있는지 보세요.");
+  return true;
 }
 bool repeatArm() {
-  if (!armReady()) return true;
   for (int i = 1; i <= 20; ++i) {
     say("팔 %d / 20", i);
-    if (!armTo(cfg.photo[2]) || !armTo(cfg.hide) || !homeArm(cfg.hide + EXTRA)) return false;
+    if (!armTo(cfg.photo[2]) || !armTo(cfg.hide) || !armTo(cfg.photo[0])) return false;
   }
   if (!armTo(cfg.photo[1])) return false;
   say("팔이 2번 선에 그대로 있는지 보세요.");
   return true;
 }
-bool repeatPlate() {
-  if (!plateReady()) return true;
-  for (int i = 1; i <= 5; ++i) {
-    say("판 %d / 5", i);
-    for (int k = 1; k <= 4; ++k) if (!plateTo(k) || !pause(200)) return false;
-    if (!homePlate(cfg.start + 240 + EXTRA)) return false;
-  }
-  say("\"시작\" 표시가 그대로 앞을 보는지 확인하세요.");
-  return true;
+// before anything is glued on: does the servo turn far enough?
+bool sweep(int i) {
+  Servo &s = servo(i);
+  say("%s: 한쪽 끝에서 다른 쪽 끝까지 천천히 돕니다. 160도보다 적게 돌면 쓰지 마세요.", s.name);
+  return s.to(0, TRY_SPEED) && s.to(-90, TRY_SPEED) && pause(800) && s.to(90, TRY_SPEED) && pause(800) && s.to(0, TRY_SPEED);
+}
+void eyes(bool store) {
+  const float now[2] = {eye(0, 64), eye(1, 64)};
+  if (store) { cfg.clear[0] = now[0]; cfg.clear[1] = now[1]; save(); say("전표가 없을 때의 밝기로 저장했습니다."); }
+  const char *name[2] = {"빛 센서 1(칸)", "빛 센서 2(출구)"};
+  for (int i = 0; i < 2; ++i) say("%s: 지금 %.3f, 기준 %.3f, %s", name[i], now[i], cfg.clear[i], !cfg.clear[i] ? "기준 없음" : now[i] > SHADE * cfg.clear[i] ? "가려짐" : "비어 있음");
 }
 
 void help() {
-  say("\n전표 박스 모터 시험. 움직이는 중에 x 나 버튼을 누르면 멈춥니다.\n"
-      " 1+ 1-    모터 1을 10도 (+ = 위에서 볼 때 시계 방향). 1+30 처럼 각도를 붙여도 됩니다\n"
-      " 2+ 2-    모터 2를 5도 (+ = 팔이 위로)");
-  say(" r1 r2    그 모터가 반대로 돌 때 방향 뒤집기\n"
-      " h1 h2 h  기준 잡기 (판, 팔, 둘 다)");
-  say(" p1 p2 p3 팔을 사진 높이로     p0  팔 숨기기     n  판을 한 칸 (한 장 내리기)\n"
-      " s1 s2 s3 지금 팔 위치를 그 사진 높이로 저장     s0  지금 판 위치를 \"시작\"으로 저장");
-  say(" a        팔 위의 전표 한 장 처리 (버튼과 같음)   g  4장 전부\n"
-      " t1 t2    판 5바퀴, 팔 20번 되풀이               l  조명 켜고 끄기\n"
-      " i        지금 값 보기                          d  각도를 처음 값으로");
+  say("\n전표 박스 서보 시험. 움직이는 중에 x 를 치면 멈춥니다.\n"
+      " w1 w2 w3 그 서보가 얼마나 도는지 보기. 아무것도 붙이기 전에 먼저 합니다\n"
+      " z1 z2 z3 그 서보를 한가운데로. 이 상태에서 축과 팔을 붙입니다");
+  say(" 1+ 1-    서보 1을 5도. 1+2 처럼 각도를 붙여도 됩니다. 2+ 2- 3+ 3- 도 같습니다\n"
+      " r1 r2 r3 그 서보가 반대로 돌 때 방향 뒤집기\n"
+      " h        네 칸을 모두 닫고 팔을 1번 사진 높이로");
+  say(" n1 ~ n4  그 칸만 열기. 1번이 맨 뒤, 4번이 맨 앞     n0  모두 닫기\n"
+      " m1 ~ m4  지금 각도를 그 칸이 열린 자리로 저장       k1 k2  지금 각도를 그 축의 닫힌 자리로 저장");
+  say(" p1 p2 p3 팔을 사진 높이로     p0  팔 숨기기\n"
+      " s1 s2 s3 지금 각도를 그 사진 높이로 저장            s0  숨는 자리로 저장");
+  say(" c        칸을 비우고 빛 센서의 기준 잡기          b  빛 센서 값 보기\n"
+      " a        팔 위의 전표 한 장 처리                  g  자동: 꽂으면 스스로 시작");
+  say(" t1 t2    칸 5번, 팔 20번 되풀이                   l  조명 켜고 끄기(20초 뒤 저절로 꺼짐)\n"
+      " o        서보 힘 빼기                             i  지금 값 보기     d  각도를 처음 값으로");
 }
 void info() {
-  say("판: %s %.1f도, 시작 = 걸림 조각에서 %.1f도, 방향 %d", plate.known ? "기준 잡음," : "기준 없음,", plate.angle(), cfg.start, cfg.dir[0]);
-  say("팔: %s 틈 위 끝에서 %.1f도 아래, 방향 %d", arm.known ? "기준 잡음," : "기준 없음,", -arm.angle(), cfg.dir[1]);
+  for (int i = 0; i < 3; ++i) say("%s: %s%.1f도, 방향 %d", servo(i).name, servo(i).on ? "" : "힘 빠짐, 마지막 ", servo(i).at, cfg.dir[i]);
+  say("닫힌 자리 %.1f / %.1f도, 열린 자리 %.1f / %.1f / %.1f / %.1f도", cfg.shut[0], cfg.shut[1], cfg.tray[0], cfg.tray[1], cfg.tray[2], cfg.tray[3]);
   say("사진 높이 %.1f / %.1f / %.1f도, 숨는 자리 %.1f도", cfg.photo[0], cfg.photo[1], cfg.photo[2], cfg.hide);
+  eyes(false);
 }
-void save() { prefs.putBytes("cfg", &cfg, sizeof cfg); }
-
-// turn by hand-typed angles; once the stop is known the motor is not driven past it
-bool jog(Motor &m, const String &line, float usual, float low, float high) {
+bool jog(int i, const String &line) {
   if (line[1] != '+' && line[1] != '-') { help(); return true; }
-  float deg = line.length() > 2 ? line.substring(2).toFloat() : usual;
-  deg = constrain(deg, 0.0f, 90.0f) * (line[1] == '-' ? -1 : 1);
-  if (m.known) deg = constrain(m.angle() + deg, low, high) - m.angle();
-  const bool ok = m.turn(lround(deg * STEPS_PER_DEG), FAST);
-  if (m.known) say("%s: 기준에서 %.1f도", m.name, fabs(m.angle())); else say("%s: %.1f도 돌렸습니다.", m.name, deg);
+  Servo &s = servo(i);
+  if (!s.on) { say("먼저 z%d 로 가운데로 보내세요.", i + 1); return true; }
+  if (i < 2 && !isShut(1 - i) && shaft[1 - i].on) { say("다른 축이 열려 있습니다. n0 으로 먼저 닫으세요."); return true; }
+  const float deg = constrain(line.length() > 2 ? line.substring(2).toFloat() : 5.0f, 0.0f, 90.0f);
+  const bool ok = s.to(s.at + (line[1] == '-' ? -deg : deg), TRY_SPEED);
+  say("%s: %.1f도", s.name, s.at);
   return ok;
 }
-void store(int n) {
-  if (n == 0) { if (!plateReady()) return; cfg.start = plate.angle(); }
-  else {
-    if (!armReady()) return;
-    const float below = -arm.angle();
-    if ((n > 1 && below <= cfg.photo[n - 2]) || (n < 3 && below >= cfg.photo[n]) || (n == 3 && below >= cfg.hide)) {
-      say("1번, 2번, 3번, 숨는 자리 순서로 아래에 있어야 합니다. 저장하지 않았습니다."); return;
-    }
-    cfg.photo[n - 1] = below;
-  }
+// refuses angles that cannot be right, for example a tray stored on the wrong side
+void store(float &place, float value, bool ok) {
+  if (!ok) { say("순서나 방향이 맞지 않습니다. 저장하지 않았습니다."); return; }
+  place = value;
   save();
   say("저장했습니다.");
   info();
@@ -202,62 +265,61 @@ void run(String line) {
   line.trim();
   line.toLowerCase();
   if (!line.length() || line == "x") return;
-  while (!digitalRead(BUTTON)) delay(5);
-  delay(30);
   halted = false;
   const char c = line[0];
   const int n = line.length() > 1 ? line[1] - '0' : -1;
   bool ok = true;
-  if (c == '1') ok = jog(plate, line, 10, 0, 300);
-  else if (c == '2') ok = jog(arm, line, 5, -110, 0);
-  else if (c == 'r' && (n == 1 || n == 2)) {
+  if (c >= '1' && c <= '3') ok = jog(c - '1', line);
+  else if (c == 'w' && n >= 1 && n <= 3) ok = sweep(n - 1);
+  else if (c == 'z' && n >= 1 && n <= 3) ok = servo(n - 1).to(0, TRY_SPEED);
+  else if (c == 'r' && n >= 1 && n <= 3) {
     cfg.dir[n - 1] *= -1;
-    (n == 1 ? plate : arm).known = false;
     save();
-    say("모터 %d 방향을 뒤집었습니다. 기준은 다시 잡아야 합니다.", n);
-  } else if (line == "h") ok = homeAll();
-  else if (line == "h1") ok = homePlate();
-  else if (line == "h2") ok = homeArm();
-  else if (c == 'p' && n >= 0 && n <= 3) ok = !armReady() || armTo(n ? cfg.photo[n - 1] : cfg.hide);
-  else if (c == 's' && n >= 0 && n <= 3) store(n);
-  else if (c == 'n') {
-    if (plateReady()) {
-      const int next = lround((plate.angle() - cfg.start) / 60) + 1;
-      if (next > 4) say("4장을 다 내렸습니다. h1 로 시작 자리로 돌리세요.");
-      else { ok = plateTo(next); if (ok) say("%d장째 자리", next); }
-    }
-  } else if (c == 'a') ok = !armReady() || handleSlip();
-  else if (c == 'g') ok = runAll();
-  else if (line == "t1") ok = repeatPlate();
+    say("서보 %d 방향을 뒤집었습니다.", n);
+    if (servo(n - 1).on) ok = servo(n - 1).to(0, TRY_SPEED);
+  } else if (c == 'h') ok = ready();
+  else if (c == 'n' && n >= 0 && n <= 4) { ok = n ? openTray(n - 1) : shutAll(); if (n && ok) say("%d번 칸만 열렸습니다. n0 = 닫기", n); }
+  else if (c == 'm' && n >= 1 && n <= 4) { const float a = shaft[(n - 1) / 2].at, d = a - cfg.shut[(n - 1) / 2]; store(cfg.tray[n - 1], a, shaft[(n - 1) / 2].on && (n % 2 ? d < -60 : d > 60)); }
+  else if (c == 'k' && (n == 1 || n == 2)) store(cfg.shut[n - 1], shaft[n - 1].at, shaft[n - 1].on && fabsf(shaft[n - 1].at) < 30);
+  else if (c == 'p' && n >= 0 && n <= 3) ok = armTo(n ? cfg.photo[n - 1] : cfg.hide);
+  else if (c == 's' && n >= 1 && n <= 3) store(cfg.photo[n - 1], arm.at, arm.on && (n == 1 || arm.at < cfg.photo[n - 2]) && arm.at > (n == 3 ? cfg.hide : cfg.photo[n]));
+  else if (line == "s0") store(cfg.hide, arm.at, arm.on && arm.at < cfg.photo[2]);
+  else if (c == 'a') ok = handleSlip();
+  else if (c == 'g') ok = runAuto();
+  else if (c == 'c') eyes(true);
+  else if (c == 'b') eyes(false);
+  else if (line == "t1") ok = repeatTrays();
   else if (line == "t2") ok = repeatArm();
-  else if (c == 'l') digitalWrite(LIGHT, !digitalRead(LIGHT));
+  else if (c == 'l') light(!digitalRead(LIGHT));
+  else if (c == 'o') for (int i = 0; i < 3; ++i) servo(i).off();
   else if (c == 'i') info();
   else if (c == 'd') {
-    const int8_t one = cfg.dir[0], two = cfg.dir[1];      // the directions belong to the wiring and stay
+    const Settings old = cfg;                              // directions and light belong to the wiring and stay
     cfg = Settings();
-    cfg.dir[0] = one;
-    cfg.dir[1] = two;
+    for (int i = 0; i < 3; ++i) cfg.dir[i] = old.dir[i];
+    for (int i = 0; i < 2; ++i) cfg.clear[i] = old.clear[i];
     save();
-    say("각도를 처음 값으로 되돌렸습니다. 모터 방향은 그대로입니다.");
+    say("각도를 처음 값으로 되돌렸습니다. 서보 방향은 그대로입니다.");
   }
   else help();
-  if (!ok) { digitalWrite(LIGHT, LOW); say("멈췄습니다."); }
-  while (!digitalRead(BUTTON)) delay(5);
+  if (!ok) { light(false); say("멈췄습니다."); }
 }
 
 void setup() {
-  for (Motor *m : {&plate, &arm}) for (uint8_t p : m->pin) { pinMode(p, OUTPUT); digitalWrite(p, LOW); }
+  for (int i = 0; i < 3; ++i) { ledcAttachChannel(servo(i).pin, 50, 14, servo(i).channel); servo(i).off(); }   // no pulses yet: the servos stay limp
   pinMode(LIGHT, OUTPUT);
   digitalWrite(LIGHT, LOW);
-  pinMode(BUTTON, INPUT_PULLUP);
+  const esp_timer_create_args_t lightTimer = {.callback = [](void *) { digitalWrite(LIGHT, LOW); }, .name = "light"};
+  esp_timer_create(&lightTimer, &lightOut);
+  for (uint8_t p : EYE) { analogReadMilliVolts(p); gpio_pullup_en(gpio_num_t(p)); }   // the first read sets the pin up without a pull-up
   Serial0.begin(115200);
   Serial.begin(115200);
   Serial.setTxTimeoutMs(20);
   prefs.begin("motortest", false);
-  if (prefs.getBytesLength("cfg") == sizeof cfg) prefs.getBytes("cfg", &cfg, sizeof cfg);
+  if (prefs.getBytesLength("servo1") == sizeof cfg) prefs.getBytes("servo1", &cfg, sizeof cfg);
   delay(1500);
   help();
-  say("처음이면 1+ 와 2+ 로 도는 방향부터 확인하세요.");
+  say("처음이면 w1, w2, w3 으로 서보가 충분히 도는지부터 확인하세요.");
 }
 
 void loop() {
@@ -266,7 +328,5 @@ void loop() {
     if (key == '\n' || key == '\r') { const String full = line; line = ""; run(full); }
     else if (line.length() < 20) line += char(key);
   }
-  if (!digitalRead(BUTTON)) { delay(30); if (!digitalRead(BUTTON)) run("a"); }
-  if (!resting && millis() - lastMove > REST_MS) rest();     // the coils get warm when they stay on
   delay(5);
 }
